@@ -19,7 +19,7 @@
 #   show_direction_log(direction_log, path)
 #       → Color-coded timeline + pie chart of V vs H choices
 #   show_time_complexity_graph(n, times, W, H, path)
-#       → Theoretical O-notation curves + measured runtime
+#       → Brute Force O(W·3^H) vs Seam Carving O(n·W·H) + measured runtime
 #
 # ADAPTIVE UPDATES:
 #   show_step_panel now accepts direction, cost_v, cost_h.
@@ -541,7 +541,6 @@ def show_direction_log(direction_log, save_path):
     ax1.set_ylim(0, 1.2)
 
     # Run-length segments (group consecutive same-direction steps)
-    # Helps visualise long streaks
     prev, start = direction_log[0], 0
     for k in range(1, n + 1):
         cur = direction_log[k] if k < n else None
@@ -603,17 +602,26 @@ def show_direction_log(direction_log, save_path):
 
 
 # ────────────────────────────────────────────────────────────
-# NEW: TIME COMPLEXITY GRAPH
+# UPDATED: TIME COMPLEXITY GRAPH
+# Compares Brute Force O(W·3^H)  vs  Seam Carving O(n·W·H)
 # ────────────────────────────────────────────────────────────
 
 def show_time_complexity_graph(n_seams, step_times, orig_w, orig_h, save_path):
     """
     Two-panel time complexity visualization.
 
-    Panel ①  — Theoretical O-notation curves
-        • Seam Carving : O(n · W · H)  — cost grows linearly with n
-        • Naive Resize : O(W · H)      — constant regardless of n
-        → The gap between the curves = the COST OF QUALITY
+    Panel ①  — Theoretical O-notation curves (log-scale y-axis)
+        • Brute Force   : O(W · 3^H)    — exponential in H
+          Tries ALL possible seam paths through the image.
+          For each row, every pixel has up to 3 continuations →
+          total paths ≈ 3^H, multiplied by W starting columns.
+        • Seam Carving  : O(n · W · H)  — linear in n, W, and H
+          DP fills an H×W table once per seam (O(W·H)),
+          repeated n times → O(n·W·H) total.
+
+        X-axis = image height H (1 … orig_h)
+        The exponential curve rockets away while DP stays flat →
+        visually shows WHY DP is the right approach.
 
     Panel ②  — Measured runtime from this actual run
         • Bar chart: per-step time
@@ -623,76 +631,93 @@ def show_time_complexity_graph(n_seams, step_times, orig_w, orig_h, save_path):
     Args:
         n_seams    : int   — number of seams removed
         step_times : list  — per-step wall-clock time in seconds
-        orig_w     : int   — original image width
-        orig_h     : int   — original image height
+        orig_w     : int   — original image width  (W)
+        orig_h     : int   — original image height (H)
         save_path  : str   — output file path
     """
     fig, axes = plt.subplots(1, 2, figsize=(15, 5))
     fig.patch.set_facecolor(BG)
 
-    WH = orig_w * orig_h   # pixel count (image size constant)
-
-    # ── Panel ①: Theoretical Complexity ──────────────────────
+    # ── Panel ①: Theoretical Complexity — Brute Force vs Seam Carving ──
     ax1 = axes[0]
     ax1.set_facecolor("#08080f")
 
-    # X range: 0 to 2× the number of seams actually removed
-    x_max   = max(n_seams * 2, 150)
-    n_range = np.arange(0, x_max + 1)
+    # X-axis: image height from 1 up to orig_h
+    # Cap at 50 so the exponential curve is still renderable
+    H_plot_max = min(orig_h, 50)
+    H_range    = np.arange(1, H_plot_max + 1, dtype=np.float64)
+    W          = float(orig_w)
 
-    # Normalize so both curves fit nicely on the same y-axis
-    # Seam carving per-seam cost = 2·W·H (energy + DP, roughly)
-    NORM = WH * 1e-7   # scale factor
+    # ── Brute Force: O(W · 3^H) ──────────────────────────────
+    # Enumerate ALL possible seam paths (exponential blow-up)
+    # 3^H paths × W starting columns
+    bf_cost = W * np.power(3.0, H_range)         # can be astronomically large
 
-    sc_cost    = n_range * 2 * NORM          # O(n · W · H)  — linear in n
-    naive_cost = np.full_like(n_range,
-                              NORM * 1.0,
-                              dtype=float)  # O(W · H)     — constant
+    # ── Seam Carving DP (single seam): O(W · H) ──────────────
+    # Fill the DP table once — linear in image size
+    sc_one_cost = W * H_range
 
-    ax1.plot(n_range, sc_cost, color=V_COLOR, lw=2.5,
-             label="Seam Carving:  O(n · W · H)")
-    ax1.plot(n_range, naive_cost, color="#ff4444", lw=2, ls="--",
-             label="Naive Resize:  O(W · H)  [constant]")
+    # ── Seam Carving DP (n seams): O(n · W · H) ──────────────
+    # Repeat DP for each seam removed
+    sc_n_cost   = n_seams * W * H_range
 
-    # Vertical marker at this run's n
-    y_at_n = n_seams * 2 * NORM
-    ax1.axvline(x=n_seams, color="white", lw=1.2, ls=":", alpha=0.7)
-    ax1.annotate(
-        f"  This run\n  n = {n_seams}",
-        xy=(n_seams, y_at_n / 2),
-        color="white", fontsize=8,
+    # ── Plot on log-scale y-axis ──────────────────────────────
+    ax1.semilogy(H_range, bf_cost,
+                 color="#ff4444", lw=2.5,
+                 label=r"Brute Force:  $O(W \cdot 3^{H})$  [Exponential ↑↑↑]")
+    ax1.semilogy(H_range, sc_one_cost,
+                 color=V_COLOR, lw=2.0, ls="--",
+                 label=r"Seam Carving (1 seam):  $O(W \cdot H)$  [Linear]")
+    ax1.semilogy(H_range, sc_n_cost,
+                 color="#ffaa00", lw=2.0,
+                 label=rf"Seam Carving ({n_seams} seams):  $O(n \cdot W \cdot H)$  [Linear]")
+
+    # Shade region between BF and DP-n to highlight the savings
+    # Only shade where BF > DP-n (always true for H ≥ 2 in practice)
+    ax1.fill_between(H_range,
+                     sc_n_cost, bf_cost,
+                     where=(bf_cost >= sc_n_cost),
+                     alpha=0.08, color="#ff4444",
+                     label="Region saved by DP vs Brute Force")
+
+    # Vertical marker at this image's actual height
+    marker_h = min(orig_h, H_plot_max)
+    ax1.axvline(x=marker_h, color="white", lw=1.2, ls=":", alpha=0.7)
+    ax1.text(
+        marker_h + 0.5,
+        ax1.get_ylim()[0] if ax1.get_ylim()[0] > 0 else 1,
+        f" H={orig_h}\n (this image)",
+        color="white", fontsize=7.5, va="bottom",
         bbox=dict(facecolor="#00000080", pad=2, edgecolor="none")
     )
 
-    # Shaded region between the two curves (extra cost of quality)
-    ax1.fill_between(n_range,
-                     naive_cost, sc_cost,
-                     where=sc_cost >= naive_cost,
-                     alpha=0.12, color=V_COLOR,
-                     label="Extra cost of quality")
-
-    ax1.set_xlabel("Number of Seams Removed  (n)", color=LABEL_C, fontsize=9)
-    ax1.set_ylabel("Computational Cost  (normalized units)", color=LABEL_C, fontsize=9)
-    ax1.legend(fontsize=8, facecolor="#222244", labelcolor="white", framealpha=0.9)
-    ax1.grid(color=GRID_C, lw=0.5, ls="--")
+    ax1.set_xlabel("Image Height  H  (rows)", color=LABEL_C, fontsize=9)
+    ax1.set_ylabel("Computational Cost  (log scale)", color=LABEL_C, fontsize=9)
+    ax1.legend(fontsize=8, facecolor="#222244", labelcolor="white",
+               framealpha=0.9, loc="upper left")
+    ax1.grid(color=GRID_C, lw=0.5, ls="--", which="both")
     ax1.tick_params(colors=LABEL_C, labelsize=8)
     for sp in ax1.spines.values():
         sp.set_edgecolor(GRID_C)
 
     ax1.text(
-        0.97, 0.08,
-        f"Image: {orig_w} × {orig_h}\n"
-        f"Pixels (W·H): {WH:,}\n\n"
-        f"Seam carving is O(n) times\n"
-        f"slower than naive resize,\n"
-        f"but preserves visual content.\n"
-        f"Trade-off: quality vs speed.",
-        transform=ax1.transAxes, va="bottom", ha="right",
+        0.97, 0.97,
+        f"Image : {orig_w} × {orig_h}  (W × H)\n"
+        f"Seams : n = {n_seams}\n\n"
+        f"Brute Force tries every possible path:\n"
+        f"  3^H paths × W start cols → explodes!\n\n"
+        f"DP solves it in O(W·H) per seam.\n"
+        f"For {n_seams} seams: O({n_seams}·W·H)  ← still linear.\n\n"
+        f"DP is exponentially faster than\n"
+        f"Brute Force — that's why we use it.",
+        transform=ax1.transAxes, va="top", ha="right",
         fontsize=7.5, color="#ffdd88",
         bbox=dict(facecolor="#00000099", pad=5,
                   edgecolor="#ffdd8844", linewidth=1)
     )
-    style_axes(ax1, "① Theoretical Time Complexity")
+    style_axes(ax1,
+               r"① Brute Force $O(W \cdot 3^{H})$  vs  "
+               r"Seam Carving $O(n \cdot W \cdot H)$")
 
     # ── Panel ②: Measured Runtime ────────────────────────────
     ax2 = axes[1]
@@ -717,7 +742,7 @@ def show_time_complexity_graph(n_seams, step_times, orig_w, orig_h, save_path):
     # Moving average overlay
     window = max(3, len(step_times) // 8)
     if len(step_times) >= window:
-        ma = np.convolve(step_times, np.ones(window) / window, mode='valid')
+        ma   = np.convolve(step_times, np.ones(window) / window, mode='valid')
         ma_x = steps[window // 2: window // 2 + len(ma)]
         ax2.plot(ma_x, ma, color="#ff4488", lw=1.8, ls="--", zorder=3,
                  label=f"Moving avg ({window}-step)")
@@ -730,8 +755,8 @@ def show_time_complexity_graph(n_seams, step_times, orig_w, orig_h, save_path):
     ax2b.tick_params(colors="#ffaa00", labelsize=7)
     ax2b.spines['right'].set_edgecolor("#ffaa00")
 
-    ax2.set_xlabel("Step", color=LABEL_C, fontsize=9)
-    ax2.set_ylabel("Time per Step (s)", color=LABEL_C, fontsize=9)
+    ax2.set_xlabel("Step  (each step = 1 seam removed)", color=LABEL_C, fontsize=9)
+    ax2.set_ylabel("Time per Step  (seconds)", color=LABEL_C, fontsize=9)
     ax2.tick_params(colors=LABEL_C, labelsize=8)
     ax2.grid(color=GRID_C, lw=0.5, ls="--", zorder=1)
     for sp in ax2.spines.values():
@@ -747,19 +772,22 @@ def show_time_complexity_graph(n_seams, step_times, orig_w, orig_h, save_path):
 
     ax2.text(
         0.98, 0.97,
-        f"Total:  {sum(step_times):.2f} s\n"
-        f"Mean:   {mean_t*1000:.1f} ms/step\n"
+        f"Total:   {sum(step_times):.2f} s\n"
+        f"Mean:    {mean_t*1000:.1f} ms/step\n"
         f"Fastest: {min(step_times)*1000:.1f} ms\n"
-        f"Slowest: {max(step_times)*1000:.1f} ms",
+        f"Slowest: {max(step_times)*1000:.1f} ms\n\n"
+        f"Confirms O(n·W·H):\n"
+        f"  runtime grows linearly with n",
         transform=ax2.transAxes, va="top", ha="right",
-        fontsize=8, color="#ffdd88",
+        fontsize=7.5, color="#ffdd88",
         bbox=dict(facecolor="#00000099", pad=4,
                   edgecolor="#ffdd4444", linewidth=1)
     )
     style_axes(ax2, "② Measured Runtime — This Run")
 
     fig.suptitle(
-        "Time Complexity Analysis:  Seam Carving  vs  Naive Resize",
+        r"Time Complexity:  Brute Force  $O(W \cdot 3^{H})$  vs  "
+        r"Seam Carving DP  $O(n \cdot W \cdot H)$",
         color=TITLE_C, fontsize=13, fontweight="bold"
     )
     plt.tight_layout()
