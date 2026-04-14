@@ -30,6 +30,17 @@ Content-aware image resizing using Dynamic Programming with an adaptive seam sel
 python run.py image.jpg auto
 
 ---
+## Output
+<img width="1445" height="855" alt="image" src="https://github.com/user-attachments/assets/8d65f4d6-eea6-489a-b9c4-bbed73bb7633" />
+## Comparision
+
+
+---
+## Time complexity
+
+
+
+
 
 ## Modes
 - auto        → adaptive seam selection (recommended)  
