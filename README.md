@@ -32,14 +32,16 @@ python run.py image.jpg auto
 ---
 ## Output
 <img width="1445" height="855" alt="image" src="https://github.com/user-attachments/assets/8d65f4d6-eea6-489a-b9c4-bbed73bb7633" />
+---
 ## Comparision
+<img width="1534" height="441" alt="image" src="https://github.com/user-attachments/assets/9b782dcc-c095-4f89-bc65-55c1809f7d9f" />
+---
 
 
 ---
 ## Time complexity
-
-
-
+<img width="1567" height="545" alt="image" src="https://github.com/user-attachments/assets/021b6258-79b4-4aef-975f-a9656cbbc8c4" />
+---
 
 
 ## Modes
