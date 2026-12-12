@@ -34,3 +34,8 @@ desktop.ini
 # Logs & temp files
 *.log
 *.tmp
+
+# Node.js & environment secrets
+node_modules/
+dist/
+.env
