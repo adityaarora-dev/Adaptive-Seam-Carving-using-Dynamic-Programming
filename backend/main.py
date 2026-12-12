@@ -39,6 +39,7 @@ app.add_middleware(
 )
 
 
+@app.api_route("/", methods=["GET", "HEAD"])
 @app.get("/api/health")
 def health_check():
     return {"status": "ok", "service": "adaptive-seam-carving"}
